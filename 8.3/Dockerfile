@@ -20,6 +20,7 @@ RUN apk add --update --no-cache --virtual .deps \
         oniguruma-dev \
         libxml2-dev \
         ldb-dev \
+        samba-dev \
         libzip-dev \
         autoconf \
         g++ \
