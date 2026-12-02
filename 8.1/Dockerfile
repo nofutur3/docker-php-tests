@@ -41,7 +41,7 @@ RUN apk add --no-cache --virtual .iconv-deps \
     make &&\
     mkdir iconv_build
 
-RUN wget https://ftp.wrz.de/pub/gnu/libiconv/libiconv-1.15.tar.gz --output-document=iconv_build/libiconv-1.15.tar.gz &&\
+RUN wget https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.15.tar.gz --output-document=iconv_build/libiconv-1.15.tar.gz &&\
     tar xvzf iconv_build/libiconv-1.15.tar.gz -C iconv_build/
 
 
@@ -51,7 +51,7 @@ RUN ./configure --prefix=/usr --enable-extra-encodings &&\
     make install
 WORKDIR "/"
 
-RUN rm iconv_build -r && apk del .iconv-deps
+RUN apk upgrade --update-cache && rm iconv_build -r && apk del .iconv-deps
 
 # zip extension
 RUN docker-php-ext-configure zip && docker-php-ext-install zip
