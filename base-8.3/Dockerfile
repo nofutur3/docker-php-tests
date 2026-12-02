@@ -8,6 +8,7 @@ RUN apk update && apk upgrade
 # install libs
 RUN apk add --update --no-cache \
     git \
+    libatomic \
     libstdc++ \
     openssh-client \
     gnupg
