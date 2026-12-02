@@ -20,6 +20,7 @@ RUN apk add --update --no-cache --virtual .deps \
         oniguruma-dev \
         libxml2-dev \
         ldb-dev \
+        samba-dev \
         libzip-dev \
         autoconf \
         g++ \
@@ -42,11 +43,11 @@ RUN apk add --no-cache --virtual .iconv-deps \
     make &&\
     mkdir iconv_build
 
-RUN wget https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.15.tar.gz --output-document=iconv_build/libiconv-1.15.tar.gz &&\
-    tar xvzf iconv_build/libiconv-1.15.tar.gz -C iconv_build/
+RUN wget https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.19.tar.gz --output-document=iconv_build/libiconv-1.19.tar.gz &&\
+    tar xvzf iconv_build/libiconv-1.19.tar.gz -C iconv_build/
 
 
-WORKDIR "/iconv_build/libiconv-1.15"
+WORKDIR "/iconv_build/libiconv-1.19"
 RUN ./configure --prefix=/usr --enable-extra-encodings &&\
     make &&\
     make install

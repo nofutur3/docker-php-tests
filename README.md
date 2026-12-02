@@ -1,6 +1,6 @@
 # PHP docker image for CI
 
-This is a docker image for testing PHP apps, it's designed to be used in CI (e.g. Bitbucket pipeline). Composer is included, and so is Node with npm (because you may want to build assets).
+This is a docker image for testing PHP apps, it's designed to be used in CI (e.g. Bitbucket pipeline). Composer is included, and so is Node with npm and Yarn (because you may want to build assets).
 
 This image is meant to be as slim as possible. And fast. Because you don't want to waste time in your pipelines.
 
@@ -36,7 +36,7 @@ Works well with Symfony, Laravel and Nette. Other frameworks should work too.
 
 "latest" and "LTS" mean the version current when the image was built.
 
-Yarn is included in `7.1`–`8.2`. In `8.3` and newer it does not work; install it with `npm install -g --force yarn`.
+Yarn is included in all versions.
 
 ## Extensions
 

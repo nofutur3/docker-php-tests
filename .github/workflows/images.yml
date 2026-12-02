@@ -80,7 +80,7 @@ jobs:
           modules=$(docker run --rm "$IMAGE:$VERSION" php -m 2>&1)
           echo "$modules"
           if grep -q 'Warning' <<< "$modules"; then exit 1; fi
-          docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v'
+          docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v; yarn -v'
 
       - name: Log in to Docker Hub
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
