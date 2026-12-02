@@ -3,92 +3,50 @@ name: Images
 on:
   push:
     branches: [master]
-    paths: ['[0-9]*/**', 'base-*/**']
+    paths: &paths
+      - Dockerfile
+      - .dockerignore
+      - versions
+      - tests/**
+      - bin/**
+      - .github/workflows/**
   pull_request:
-    paths: ['[0-9]*/**', 'base-*/**']
+    paths: *paths
   workflow_dispatch:
-    inputs:
-      version:
-        description: PHP version to build (e.g. 8.5)
-        required: true
-        type: string
 
 permissions:
   contents: read
 
-env:
-  IMAGE: nofutur3/php-tests
-
 jobs:
-  detect:
+  versions:
     runs-on: ubuntu-latest
     outputs:
-      versions: ${{ steps.versions.outputs.versions }}
+      all: ${{ steps.versions.outputs.all }}
+      latest: ${{ steps.versions.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - id: versions
-        env:
-          EVENT: ${{ github.event_name }}
-          INPUT_VERSION: ${{ inputs.version }}
-          # For pull requests HEAD is the merge commit, so HEAD^1 is the target branch
-          FROM: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
-          if [[ $EVENT == workflow_dispatch ]]; then
-            if [[ ! $INPUT_VERSION =~ ^[0-9]+\.[0-9]+$ || ! -f $INPUT_VERSION/Dockerfile ]]; then
-              echo "::error::Unknown PHP version"
-              exit 1
-            fi
-            versions="[\"$INPUT_VERSION\"]"
-          else
-            versions=$(bin/changed-versions.sh "$FROM")
-          fi
-          echo "Versions: $versions"
-          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "all=$(jq -Rnc '[inputs | select(. != "")]' versions)" >> "$GITHUB_OUTPUT"
+          echo "latest=$(sort -V versions | tail -n 1)" >> "$GITHUB_OUTPUT"
 
-  build:
-    needs: detect
-    if: needs.detect.outputs.versions != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  image:
+    name: ${{ matrix.version }}
+    needs: versions
     strategy:
       fail-fast: false
       matrix:
-        version: ${{ fromJSON(needs.detect.outputs.versions) }}
-    # Per version, so that a newer push never drops another version's build
+        version: ${{ fromJSON(needs.versions.outputs.all) }}
     concurrency:
       group: image-${{ matrix.version }}-${{ github.ref }}
-    env:
-      VERSION: ${{ matrix.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Build base
-        run: docker build --pull -t "$IMAGE:base-$VERSION" -f "base-$VERSION/Dockerfile" .
-
-      # No --pull here: it must use the base built above, not the one on Docker Hub
-      - name: Build image
-        run: docker build -t "$IMAGE:$VERSION" -f "$VERSION/Dockerfile" .
-
-      - name: Check image
-        run: |
-          modules=$(docker run --rm "$IMAGE:$VERSION" php -m 2>&1)
-          echo "$modules"
-          if grep -q 'Warning' <<< "$modules"; then exit 1; fi
-          docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v; yarn -v'
-
-      - name: Log in to Docker Hub
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        run: docker push "$IMAGE:$VERSION"
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ matrix.version }}
+      latest: ${{ matrix.version == needs.versions.outputs.latest }}
+      push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

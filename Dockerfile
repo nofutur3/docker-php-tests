@@ -1,58 +1,55 @@
-# PHPUnit Docker Container.
-FROM alpine:edge
-MAINTAINER Jakub Vyvazil <jakub@vyvazil.cz>
+# Shared by every version listed in the versions file
+ARG PHP_VERSION
 
-ENV PEAR_PACKAGES foo
+# --> verified phive
+FROM alpine:3 AS phive
+ARG PHIVE_VERSION=0.16.0
+RUN apk add --no-cache gnupg \
+    && url=https://github.com/phar-io/phive/releases/download/${PHIVE_VERSION}/phive-${PHIVE_VERSION}.phar \
+    && wget -q -O phive.phar "$url" \
+    && wget -q -O phive.phar.asc "$url.asc" \
+    && gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys 0x6AF725270AB81E04D79442549D8A98B29B2D5D79 \
+    && gpg --batch --verify phive.phar.asc phive.phar \
+    && chmod 755 phive.phar
 
-WORKDIR /tmp
+# --> node, npm and yarn, collected with their symlinks
+FROM node:lts-alpine AS node
+RUN npm install -g yarn@1 \
+    && mkdir -p /out/bin /out/lib \
+    && cd /usr/local \
+    && cp -a bin/node bin/npm bin/npx bin/yarn bin/yarnpkg /out/bin/ \
+    && ln -s node /out/bin/nodejs \
+    && cp -a lib/node_modules /out/lib/
 
-RUN apk --no-cache --repository http://dl-cdn.alpinelinux.org/alpine/edge/testing add \
-        bash \
-        ca-certificates \
-        git \
-        curl \
-        unzip \
-        php7 \
-        php7-xml \
-        php7-zip \
-        php7-xmlreader \
-        php7-zlib \
-        php7-opcache \
-        php7-mcrypt \
-        php7-openssl \
-        php7-curl \
-        php7-json \
-        php7-dom \
-        php7-phar \
-        php7-mbstring \
-        php7-bcmath \
-        php7-pdo \
-        php7-pdo_pgsql \
-        php7-pdo_sqlite \
-        php7-pdo_mysql \
-        php7-soap \
-        php7-xdebug \
-        php7-pcntl \
-        php7-ftp \
-    && ln -s /usr/bin/php7 /usr/bin/php \
-    && php -r "copy('https://pear.php.net/go-pear.phar', 'go-pear.phar');" \
-    && php go-pear.phar \
-    && php -r "unlink('go-pear.phar');" \
-    && php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');" \
-    && php composer-setup.php --install-dir=/usr/bin --filename=composer \
-    && php -r "unlink('composer-setup.php');" \
-    && composer require "phpunit/phpunit:~5.5.0" --prefer-source --no-interaction \
-    && composer require "phpunit/php-invoker" --prefer-source --no-interaction \
-    && composer require "codeception/codeception" --prefer-source --no-interaction \
-    && ln -s /tmp/vendor/bin/phpunit /usr/local/bin/phpunit \
-    && ln -s /tmp/vendor/bin/codecept /usr/local/bin/codecept \
-    && sed -i 's/nn and/nn, Jakub Vyvazil and/g' /tmp/vendor/phpunit/phpunit/src/Runner/Version.php
+FROM php:${PHP_VERSION}-alpine
 
-ONBUILD RUN /usr/bin/pear install $PEAR_PACKAGES
+LABEL org.opencontainers.image.authors="jakub@vyvazil.cz"
+LABEL org.opencontainers.image.source="https://github.com/nofutur3/docker-php-tests"
 
-VOLUME ["/app"]
-WORKDIR /app
+# --> tools, and libraries node needs
+RUN apk upgrade --no-cache \
+    && apk add --no-cache aria2 git gnupg openssh-client patch libatomic libstdc++
 
-ENTRYPOINT ["/usr/local/bin/phpunit"]
-ENTRYPOINT ["/usr/local/bin/codecept"]
-CMD ["--help"]
+# --> extensions
+#     - build dependencies must be removed in the same layer, or they stay in the image
+#     - runtime libraries are read from the compiled extensions
+#     - mbstring is compiled into some official images and missing in others
+#     - without icu-data-full intl knows only English
+RUN set -eux \
+    && apk add --no-cache icu-data-full \
+    && apk add --no-cache --virtual .deps $PHPIZE_DEPS scanelf \
+        freetype-dev libjpeg-turbo-dev libpng-dev libwebp-dev \
+        icu-dev libpq-dev libxml2-dev libzip-dev linux-headers oniguruma-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install -j"$(nproc)" \
+        bcmath calendar gd intl pdo_mysql pdo_pgsql soap sockets sysvsem zip \
+        $(php -m | grep -qx mbstring || echo mbstring) \
+    && apk add --no-cache --virtual .ext-libs $( \
+        scanelf --needed --nobanner --recursive --format '%n#p' "$(php-config --extension-dir)" \
+            | tr ',' '\n' | sort -u | sed 's/^/so:/' \
+    ) \
+    && apk del --no-cache .deps
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=phive /phive.phar /usr/local/bin/phive
+COPY --from=node /out/ /usr/local/

@@ -1,0 +1,99 @@
+# One PHP version: build and test every architecture, then publish them as one tag
+name: Image
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      latest:
+        description: Also publish as the latest tag
+        required: true
+        type: boolean
+      push:
+        required: true
+        type: boolean
+    secrets:
+      DOCKERHUB_USERNAME:
+      DOCKERHUB_TOKEN:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: nofutur3/php-tests
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    name: ${{ matrix.arch }}
+    # Native runners: no emulation, and the tests run on real hardware
+    outputs:
+      amd64: ${{ steps.push.outputs.amd64 }}
+      arm64: ${{ steps.push.outputs.arm64 }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: bin/build.sh "$VERSION"
+
+      - name: Test
+        run: |
+          [[ $(docker image inspect "$IMAGE:$VERSION" -f '{{.Architecture}}') == "$ARCH" ]]
+          bin/test.sh "$VERSION"
+
+      - name: Log in to Docker Hub
+        if: inputs.push
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Pushed by digest: the architectures need no tags of their own
+      - name: Push untagged
+        id: push
+        if: inputs.push
+        run: |
+          crane() {
+            docker run --rm --user 0 -e DOCKER_CONFIG=/auth -v "$HOME/.docker:/auth:ro" \
+              -v "$RUNNER_TEMP:/work:ro" gcr.io/go-containerregistry/crane:v0.22.1 "$@"
+          }
+          docker save "$IMAGE:$VERSION" -o "$RUNNER_TEMP/image.tar"
+          digest=$(crane digest --tarball /work/image.tar)
+          crane push /work/image.tar "$IMAGE@$digest"
+          echo "$ARCH=$digest" >> "$GITHUB_OUTPUT"
+
+  # Runs only when every architecture passed, so the tag is never half updated
+  publish:
+    needs: build
+    if: inputs.push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Publish
+        env:
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+          LATEST: ${{ inputs.latest }}
+        run: |
+          tags=(-t "$IMAGE:$VERSION")
+          if [[ $LATEST == true ]]; then tags+=(-t "$IMAGE:latest"); fi
+          docker buildx imagetools create "${tags[@]}" \
+            "$IMAGE@${AMD64:?missing digest}" "$IMAGE@${ARM64:?missing digest}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
