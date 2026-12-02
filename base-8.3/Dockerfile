@@ -8,6 +8,7 @@ RUN apk update && apk upgrade
 # install libs
 RUN apk add --update --no-cache \
     git \
+    libatomic \
     libstdc++ \
     openssh-client \
     gnupg
@@ -27,3 +28,6 @@ COPY --from=composer:2.7 /usr/bin/composer /usr/bin/composer
 # --> get node & npm from node image
 COPY --from=node:lts-alpine /usr/local/bin /usr/local/bin
 COPY --from=node:lts-alpine /usr/local/lib/node_modules /usr/local/lib/node_modules
+
+# --> install yarn (--force: the copied yarn link points to /opt, which is not in this image)
+RUN npm install -g --force yarn
