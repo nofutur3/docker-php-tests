@@ -39,6 +39,6 @@ To add a version, copy the newest `base-X.Y/` and `X.Y/` pair, update both `FROM
 
 ## Non-obvious details
 
-- GNU libiconv is compiled from source and preloaded with `LD_PRELOAD=/usr/lib/preloadable_libiconv.so` for extra encodings (workaround for Alpine's iconv). 8.5 uses libiconv 1.19 where the others use 1.15; the version appears in the URL, tar path and `WORKDIR`. Download from `ftp.gnu.org`; the `ftp.wrz.de` mirror was replaced.
+- GNU libiconv is compiled from source and preloaded with `LD_PRELOAD=/usr/lib/preloadable_libiconv.so` for extra encodings (workaround for Alpine's iconv). 8.2, 8.3 and 8.5 use libiconv 1.19 (1.15 does not compile with the GCC in Alpine 3.24), the others 1.15; the version appears in the URL, tar path and `WORKDIR`. Download from `ftp.gnu.org`; the `ftp.wrz.de` mirror was replaced.
 - In the final images, build dependencies go in the `.deps` / `.iconv-deps` virtual packages and are removed at the end. Runtime libraries must be installed separately (e.g. `icu-libs`, `libzip`) or extensions will fail to load.
 - Yarn is broken in 8.3 and newer: `/usr/local/bin/yarn` links to `/opt`, which is not copied from the Node image.
