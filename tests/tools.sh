@@ -28,6 +28,7 @@ cd ..
 
 node -e 'if (new Intl.DateTimeFormat("cs",{month:"long",timeZone:"UTC"}).format(0) !== "leden") process.exit(1); require("crypto").createHash("sha256")'; ok node
 mkdir npm && cd npm && npm init -y >/dev/null && npm install --silent is-odd && node -e 'if (!require("is-odd")(3)) process.exit(1)'; ok npm
+nodejs --version >/dev/null; ok nodejs
 npx --version >/dev/null; ok npx
 cd .. && mkdir yarn && cd yarn && echo '{"name":"t","version":"1.0.0","license":"MIT"}' > package.json
 yarn add --silent --non-interactive is-odd && node -e 'if (!require("is-odd")(3)) process.exit(1)'; ok yarn

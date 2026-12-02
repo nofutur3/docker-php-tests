@@ -17,7 +17,8 @@ FROM node:lts-alpine AS node
 RUN npm install -g yarn@1 \
     && mkdir -p /out/bin /out/lib \
     && cd /usr/local \
-    && cp -a bin/node bin/nodejs bin/npm bin/npx bin/yarn bin/yarnpkg /out/bin/ \
+    && cp -a bin/node bin/npm bin/npx bin/yarn bin/yarnpkg /out/bin/ \
+    && ln -s node /out/bin/nodejs \
     && cp -a lib/node_modules /out/lib/
 
 FROM php:${PHP_VERSION}-alpine
