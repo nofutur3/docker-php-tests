@@ -9,7 +9,7 @@ on:
       - versions
       - tests/**
       - bin/**
-      - .github/workflows/images.yml
+      - .github/workflows/**
       - '[0-9]*/**'
       - base-*/**
   pull_request:
@@ -24,14 +24,12 @@ on:
 permissions:
   contents: read
 
-env:
-  IMAGE: nofutur3/php-tests
-
 jobs:
   detect:
     runs-on: ubuntu-latest
     outputs:
       versions: ${{ steps.versions.outputs.versions }}
+      current: ${{ steps.versions.outputs.current }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,12 +54,12 @@ jobs:
           fi
           echo "Versions: $versions"
           echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "current=$(jq -Rnc '[inputs]' versions)" >> "$GITHUB_OUTPUT"
 
-  build:
+  image:
+    name: ${{ matrix.version }}
     needs: detect
     if: needs.detect.outputs.versions != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -69,33 +67,12 @@ jobs:
     # Per version, so that a newer push never drops another version's build
     concurrency:
       group: image-${{ matrix.version }}-${{ github.ref }}
-    env:
-      VERSION: ${{ matrix.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Build
-        run: bin/build.sh "$VERSION"
-
-      - name: Test
-        run: |
-          if grep -qxF "$VERSION" versions; then
-            bin/test.sh "$VERSION"
-          else # older images only have to start cleanly
-            modules=$(docker run --rm "$IMAGE:$VERSION" php -m 2>&1)
-            if grep 'Warning' <<< "$modules"; then exit 1; fi
-            docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v; yarn -v'
-          fi
-
-      - name: Log in to Docker Hub
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        run: docker push "$IMAGE:$VERSION"
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ matrix.version }}
+      # Older versions are amd64 only
+      architectures: ${{ contains(fromJSON(needs.detect.outputs.current), matrix.version) && '["amd64", "arm64"]' || '["amd64"]' }}
+      push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

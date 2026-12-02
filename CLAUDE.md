@@ -19,7 +19,7 @@ bin/changed-versions.sh HEAD^     # what CI would build
 
 - Versions listed in `versions` are built from the root `Dockerfile` with `PHP_VERSION` as build argument. Add a version by adding a line there and updating `README.md`.
 - Older versions (7.1–8.2) keep separate copies: `base-X.Y/Dockerfile` for tooling, then `X.Y/Dockerfile` for extensions, built on the local base image.
-- CI (`.github/workflows/images.yml`) builds and tests the affected versions (all current ones when a shared file changes) and pushes from `master`; pull requests never push.
+- CI: `.github/workflows/images.yml` finds the affected versions (all current ones when a shared file changes) and calls `image.yml` for each. That builds and tests on native amd64 and arm64 runners (older versions: amd64 only), pushes `X.Y-<arch>` tags, and joins them into `X.Y` once every architecture passed. Only `master` pushes; pull requests never do.
 
 ## Tests
 

@@ -1,0 +1,90 @@
+# One PHP version: build and test every architecture, then publish them as one tag
+name: Image
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      architectures:
+        description: JSON array
+        required: true
+        type: string
+      push:
+        required: true
+        type: boolean
+    secrets:
+      DOCKERHUB_USERNAME:
+      DOCKERHUB_TOKEN:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: nofutur3/php-tests
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    name: ${{ matrix.arch }}
+    # Native runners: no emulation, and the tests run on real hardware
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.architectures) }}
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: bin/build.sh "$VERSION"
+
+      - name: Test
+        run: |
+          [[ $(docker image inspect "$IMAGE:$VERSION" -f '{{.Architecture}}') == "$ARCH" ]]
+          if grep -qxF "$VERSION" versions; then
+            bin/test.sh "$VERSION"
+          else # older images only have to start cleanly
+            modules=$(docker run --rm "$IMAGE:$VERSION" php -m 2>&1)
+            if grep 'Warning' <<< "$modules"; then exit 1; fi
+            docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v; yarn -v'
+          fi
+
+      - name: Log in to Docker Hub
+        if: inputs.push
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push
+        if: inputs.push
+        run: |
+          docker tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-$ARCH"
+          docker push "$IMAGE:$VERSION-$ARCH"
+
+  # Runs only when every architecture passed, so the tag is never half updated
+  publish:
+    needs: build
+    if: inputs.push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Publish
+        env:
+          ARCHITECTURES: ${{ inputs.architectures }}
+        run: |
+          mapfile -t sources < <(jq -r --arg image "$IMAGE:$VERSION" '.[] | "\($image)-\(.)"' <<< "$ARCHITECTURES")
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

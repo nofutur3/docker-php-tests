@@ -24,6 +24,8 @@ Works well with Symfony, Laravel and Nette. Other frameworks should work too.
 | `8.5` | until 31 Dec 2029                   |
 | `8.6` | until 31 Dec 2030                   |
 
+`8.3` and newer are available for `amd64` and `arm64`, older versions for `amd64` only.
+
 ## Tools
 
 | Tag         | Node             | npm              | Composer                  | Phive |
