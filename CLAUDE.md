@@ -4,41 +4,31 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Dockerfiles for `nofutur3/php-tests`, slim and fast Alpine PHP images for CI pipelines (Symfony, Laravel, Nette). XDebug is deliberately not included. Tags are PHP versions. There is no application code, test suite or linter.
+Dockerfiles for `nofutur3/php-tests`, slim and fast Alpine PHP images for CI pipelines (Symfony, Laravel, Nette). XDebug is deliberately not included. Tags are PHP versions.
 
 ## Commands
 
-Run from the repository root.
-
 ```sh
-# Build only (base first, then final)
-docker build -t nofutur3/php-tests:base-8.5 -f base-8.5/Dockerfile .
-docker build -t nofutur3/php-tests:8.5 -f 8.5/Dockerfile .
-
-# Check the result
-docker run --rm nofutur3/php-tests:8.5 php -m
-
-# Build AND push the final tag to Docker Hub (defaults to 8.4)
-./bin/build.sh 8.5
+bin/build.sh 8.5                  # build locally, never pushes
+bin/build.sh 8.5 --network=host   # extra arguments go to docker build
+bin/test.sh 8.5                   # functional tests of the built image (current versions only)
+bin/changed-versions.sh HEAD^     # what CI would build
 ```
-
-`bin/build.sh` has no `set -e`, so a failed build does not stop the push. It pushes only the final tag, not `base-*`.
-
-CI (`.github/workflows/images.yml`) uses `bin/changed-versions.sh` to find changed versions, builds base and final, and pushes the final tag from `master`; pull requests only build.
 
 ## Architecture
 
-Each PHP version has two layers:
+- Versions listed in `versions` are built from the root `Dockerfile` with `PHP_VERSION` as build argument. Add a version by adding a line there and updating `README.md`.
+- Older versions (7.1–8.2) keep separate copies: `base-X.Y/Dockerfile` for tooling, then `X.Y/Dockerfile` for extensions, built on the local base image.
+- CI (`.github/workflows/images.yml`) builds and tests the affected versions (all current ones when a shared file changes) and pushes from `master`; pull requests never push.
 
-- `base-X.Y/Dockerfile` (`FROM php:X.Y-alpine`): tooling such as git, Composer and Node/npm; newer versions also have Phive. In 8.4 and 8.5, Composer and Node are copied from the `composer:2.8` and `node:lts-alpine` images.
-- `X.Y/Dockerfile` (`FROM nofutur3/php-tests:base-X.Y`): PHP extensions and their build dependencies. If the base is not built locally, Docker looks for it on Docker Hub, so rebuild the base after changing it.
+## Tests
 
-Versions are independent copies with no templating; a change for several versions must be made in each file. The root `Dockerfile` is a legacy PHP 7 image on `alpine:edge`, unrelated to this layering.
-
-To add a version, copy the newest `base-X.Y/` and `X.Y/` pair, update both `FROM` lines, and update the tables in `README.md`.
+A successful build proves little: missing runtime libraries or locale data only show up when used. `tests/php.php` calls into every extension (databases against real MariaDB and PostgreSQL containers) and `tests/tools.sh` uses every bundled tool. Add a functional test with every new extension or tool.
 
 ## Non-obvious details
 
-- GNU libiconv is compiled from source and preloaded with `LD_PRELOAD=/usr/lib/preloadable_libiconv.so` for extra encodings (workaround for Alpine's iconv). 8.2 and newer use libiconv 1.19 (1.15 does not compile with the GCC in Alpine 3.24), the others 1.15; the version appears in the URL, tar path and `WORKDIR`. Download from `ftp.gnu.org`; the `ftp.wrz.de` mirror was replaced.
-- In the final images, build dependencies go in the `.deps` / `.iconv-deps` virtual packages and are removed at the end. Runtime libraries must be installed separately (e.g. `icu-libs`, `libzip`) or extensions will fail to load.
-- In 8.3 and newer, Yarn needs `npm install -g --force yarn` in the base image: the `/usr/local/bin/yarn` link copied from the Node image points to `/opt`, which is not copied. Node also needs `libatomic`.
+- Build dependencies must be removed in the layer that installs them. Runtime libraries of extensions are detected with `scanelf`, not listed.
+- `icu-data-full` is needed, otherwise `intl` silently falls back to English.
+- `mbstring` is compiled into the official 8.3–8.5 images but not 8.6, which is also thread safe (ZTS) unlike the others.
+- Phive comes from GitHub releases because phar.io is not always reachable.
+- Older versions compile GNU libiconv and preload it with `LD_PRELOAD`; the current images use the one the official PHP images are built with.

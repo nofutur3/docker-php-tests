@@ -32,8 +32,7 @@ Works well with Symfony, Laravel and Nette. Other frameworks should work too.
 | `7.4`–`8.0` | 10.13.0          | 7.11.2           | latest                    | no    |
 | `8.1`       | 14.18.2          | 7.11.2           | latest, v1 as `composer1` | no    |
 | `8.2`       | 14.18.2          | 7.11.2           | latest                    | yes   |
-| `8.3`       | LTS              | bundled with Node | 2.7                      | yes   |
-| `8.4`–`8.6` | LTS              | bundled with Node | 2.8                      | yes   |
+| `8.3`–`8.6` | LTS              | bundled with Node | latest 2.x               | yes   |
 
 "latest" and "LTS" mean the version current when the image was built.
 
@@ -43,22 +42,20 @@ Yarn is included in all versions.
 
 In addition to the extensions bundled with the official PHP images:
 
-- All versions: `bcmath`, `gd`, `intl`, `mbstring`, `pdo`, `pdo_mysql`, `soap`, `zip`
+- All versions: `bcmath`, `gd` (JPEG, WebP and FreeType in `8.3` and newer), `intl` (all locales in `8.3` and newer), `mbstring`, `pdo`, `pdo_mysql`, `soap`, `zip`
 - `sockets`: `7.3` and newer
 - `sysvsem`: `7.4` and newer
 - `calendar`: `8.1` and newer
-- `pdo_pgsql`: `8.6` and newer
+- `pdo_pgsql`: `8.3` and newer
 - `amqp`: `7.3` and `7.4` only
 
-GNU libiconv with extra encodings is included instead of Alpine's default iconv.
+`iconv` uses GNU libiconv, with extra encodings.
 
 ## Building
 
-Run from the repository root:
-
 ```sh
-docker build -t nofutur3/php-tests:base-8.5 -f base-8.5/Dockerfile .
-docker build -t nofutur3/php-tests:8.5 -f 8.5/Dockerfile .
+bin/build.sh 8.5
+bin/test.sh 8.5
 ```
 
-`bin/build.sh 8.5` runs both builds and **pushes** the final image to Docker Hub.
+`8.3` and newer share one `Dockerfile`; to add a version, add it to the `versions` file. Changes on `master` are built, tested and pushed to Docker Hub by GitHub Actions.

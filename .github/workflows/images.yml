@@ -3,9 +3,17 @@ name: Images
 on:
   push:
     branches: [master]
-    paths: ['[0-9]*/**', 'base-*/**']
+    paths: &paths
+      - Dockerfile
+      - .dockerignore
+      - versions
+      - tests/**
+      - bin/**
+      - .github/workflows/images.yml
+      - '[0-9]*/**'
+      - base-*/**
   pull_request:
-    paths: ['[0-9]*/**', 'base-*/**']
+    paths: *paths
   workflow_dispatch:
     inputs:
       version:
@@ -38,8 +46,8 @@ jobs:
           FROM: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           if [[ $EVENT == workflow_dispatch ]]; then
-            if [[ ! $INPUT_VERSION =~ ^[0-9]+\.[0-9]+$ || ! -f $INPUT_VERSION/Dockerfile ]]; then
-              echo "::error::Unknown PHP version"
+            if [[ ! $INPUT_VERSION =~ ^[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Invalid PHP version"
               exit 1
             fi
             versions="[\"$INPUT_VERSION\"]"
@@ -68,19 +76,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build base
-        run: docker build --pull -t "$IMAGE:base-$VERSION" -f "base-$VERSION/Dockerfile" .
+      - name: Build
+        run: bin/build.sh "$VERSION"
 
-      # No --pull here: it must use the base built above, not the one on Docker Hub
-      - name: Build image
-        run: docker build -t "$IMAGE:$VERSION" -f "$VERSION/Dockerfile" .
-
-      - name: Check image
+      - name: Test
         run: |
-          modules=$(docker run --rm "$IMAGE:$VERSION" php -m 2>&1)
-          echo "$modules"
-          if grep -q 'Warning' <<< "$modules"; then exit 1; fi
-          docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v; yarn -v'
+          if grep -qxF "$VERSION" versions; then
+            bin/test.sh "$VERSION"
+          else # older images only have to start cleanly
+            modules=$(docker run --rm "$IMAGE:$VERSION" php -m 2>&1)
+            if grep 'Warning' <<< "$modules"; then exit 1; fi
+            docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v; yarn -v'
+          fi
 
       - name: Log in to Docker Hub
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
