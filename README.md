@@ -22,6 +22,7 @@ Works well with Symfony, Laravel and Nette. Other frameworks should work too.
 | `8.3` | until 31 Dec 2027                   |
 | `8.4` | until 31 Dec 2028                   |
 | `8.5` | until 31 Dec 2029                   |
+| `8.6` | until 31 Dec 2030                   |
 
 ## Tools
 
@@ -32,7 +33,7 @@ Works well with Symfony, Laravel and Nette. Other frameworks should work too.
 | `8.1`       | 14.18.2          | 7.11.2           | latest, v1 as `composer1` | no    |
 | `8.2`       | 14.18.2          | 7.11.2           | latest                    | yes   |
 | `8.3`       | LTS              | bundled with Node | 2.7                      | yes   |
-| `8.4`–`8.5` | LTS              | bundled with Node | 2.8                      | yes   |
+| `8.4`–`8.6` | LTS              | bundled with Node | 2.8                      | yes   |
 
 "latest" and "LTS" mean the version current when the image was built.
 
@@ -46,6 +47,7 @@ In addition to the extensions bundled with the official PHP images:
 - `sockets`: `7.3` and newer
 - `sysvsem`: `7.4` and newer
 - `calendar`: `8.1` and newer
+- `pdo_pgsql`: `8.6` and newer
 - `amqp`: `7.3` and `7.4` only
 
 GNU libiconv with extra encodings is included instead of Alpine's default iconv.
