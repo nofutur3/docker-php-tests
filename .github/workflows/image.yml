@@ -7,10 +7,10 @@ on:
       version:
         required: true
         type: string
-      architectures:
-        description: JSON array
+      latest:
+        description: Also publish as the latest tag
         required: true
-        type: string
+        type: boolean
       push:
         required: true
         type: boolean
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.architectures) }}
+        arch: [amd64, arm64]
     env:
       ARCH: ${{ matrix.arch }}
     steps:
@@ -51,13 +51,7 @@ jobs:
       - name: Test
         run: |
           [[ $(docker image inspect "$IMAGE:$VERSION" -f '{{.Architecture}}') == "$ARCH" ]]
-          if grep -qxF "$VERSION" versions; then
-            bin/test.sh "$VERSION"
-          else # older images only have to start cleanly
-            modules=$(docker run --rm "$IMAGE:$VERSION" php -m 2>&1)
-            if grep 'Warning' <<< "$modules"; then exit 1; fi
-            docker run --rm "$IMAGE:$VERSION" sh -ec 'composer --version; node -v; npm -v; yarn -v'
-          fi
+          bin/test.sh "$VERSION"
 
       - name: Log in to Docker Hub
         if: inputs.push
@@ -94,13 +88,12 @@ jobs:
 
       - name: Publish
         env:
-          DIGESTS: ${{ toJSON(needs.build.outputs) }}
-          ARCHITECTURES: ${{ inputs.architectures }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+          LATEST: ${{ inputs.latest }}
         run: |
-          # Fails if any architecture has no digest
-          sources=$(jq -er --argjson archs "$ARCHITECTURES" --arg image "$IMAGE" \
-            '. as $d | $archs | map($d[.] // "" | if test("^sha256:") then "\($image)@\(.)" else error("missing digest") end) | join(" ")' \
-            <<< "$DIGESTS")
-          read -ra sources <<< "$sources"
-          docker buildx imagetools create -t "$IMAGE:$VERSION" "${sources[@]}"
+          tags=(-t "$IMAGE:$VERSION")
+          if [[ $LATEST == true ]]; then tags+=(-t "$IMAGE:latest"); fi
+          docker buildx imagetools create "${tags[@]}" \
+            "$IMAGE@${AMD64:?missing digest}" "$IMAGE@${ARM64:?missing digest}"
           docker buildx imagetools inspect "$IMAGE:$VERSION"

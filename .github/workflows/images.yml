@@ -10,68 +10,42 @@ on:
       - tests/**
       - bin/**
       - .github/workflows/**
-      - '[0-9]*/**'
-      - base-*/**
   pull_request:
     paths: *paths
   workflow_dispatch:
-    inputs:
-      version:
-        description: PHP version to build (e.g. 8.5)
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 jobs:
-  detect:
+  versions:
     runs-on: ubuntu-latest
     outputs:
-      versions: ${{ steps.versions.outputs.versions }}
-      current: ${{ steps.versions.outputs.current }}
+      all: ${{ steps.versions.outputs.all }}
+      latest: ${{ steps.versions.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - id: versions
-        env:
-          EVENT: ${{ github.event_name }}
-          INPUT_VERSION: ${{ inputs.version }}
-          # For pull requests HEAD is the merge commit, so HEAD^1 is the target branch
-          FROM: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
-          if [[ $EVENT == workflow_dispatch ]]; then
-            if [[ ! $INPUT_VERSION =~ ^[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Invalid PHP version"
-              exit 1
-            fi
-            versions="[\"$INPUT_VERSION\"]"
-          else
-            versions=$(bin/changed-versions.sh "$FROM")
-          fi
-          echo "Versions: $versions"
-          echo "versions=$versions" >> "$GITHUB_OUTPUT"
-          echo "current=$(jq -Rnc '[inputs]' versions)" >> "$GITHUB_OUTPUT"
+          echo "all=$(jq -Rnc '[inputs | select(. != "")]' versions)" >> "$GITHUB_OUTPUT"
+          echo "latest=$(sort -V versions | tail -n 1)" >> "$GITHUB_OUTPUT"
 
   image:
     name: ${{ matrix.version }}
-    needs: detect
-    if: needs.detect.outputs.versions != '[]'
+    needs: versions
     strategy:
       fail-fast: false
       matrix:
-        version: ${{ fromJSON(needs.detect.outputs.versions) }}
-    # Per version, so that a newer push never drops another version's build
+        version: ${{ fromJSON(needs.versions.outputs.all) }}
     concurrency:
       group: image-${{ matrix.version }}-${{ github.ref }}
     uses: ./.github/workflows/image.yml
     with:
       version: ${{ matrix.version }}
-      # Older versions are amd64 only
-      architectures: ${{ contains(fromJSON(needs.detect.outputs.current), matrix.version) && '["amd64", "arm64"]' || '["amd64"]' }}
+      latest: ${{ matrix.version == needs.versions.outputs.latest }}
       push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

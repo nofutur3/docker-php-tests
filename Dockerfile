@@ -1,4 +1,4 @@
-# Shared by every version listed in ./versions
+# Shared by every version listed in the versions file
 ARG PHP_VERSION
 
 # --> verified phive
