@@ -42,4 +42,4 @@ bin/build.sh 8.5
 bin/test.sh 8.5
 ```
 
-All versions share one `Dockerfile`; to add a version, add it to the `versions` file. Changes on `master` are built, tested and pushed to Docker Hub by GitHub Actions. The highest version is also published as `latest`.
+All versions share one `Dockerfile`; to add a version, add it to the `versions` file. Changes on `main` are built, tested and pushed to Docker Hub by GitHub Actions. The highest version is also published as `latest`.

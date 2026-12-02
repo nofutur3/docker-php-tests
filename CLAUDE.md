@@ -17,7 +17,7 @@ bin/test.sh 8.5                   # functional tests of the built image
 ## Architecture
 
 - Every version in `versions` is built from the one `Dockerfile`, with `PHP_VERSION` as build argument. To add or remove a version, edit `versions` and `README.md`. The highest version also becomes `latest`.
-- CI: `.github/workflows/images.yml` calls `image.yml` for every version. That builds and tests on native amd64 and arm64 runners, pushes both untagged (by digest), and joins them into the `X.Y` tag once both passed. Only `master` pushes; pull requests never do.
+- CI: `.github/workflows/images.yml` calls `image.yml` for every version. That builds and tests on native amd64 and arm64 runners, pushes both untagged (by digest), and joins them into the `X.Y` tag once both passed. Only `main` pushes; pull requests never do.
 
 ## Tests
 

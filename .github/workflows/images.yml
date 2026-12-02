@@ -2,7 +2,7 @@ name: Images
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths: &paths
       - Dockerfile
       - .dockerignore
@@ -46,7 +46,7 @@ jobs:
     with:
       version: ${{ matrix.version }}
       latest: ${{ matrix.version == needs.versions.outputs.latest }}
-      push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+      push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
